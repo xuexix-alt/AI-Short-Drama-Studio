@@ -16,6 +16,7 @@ import H3GenModeSelect from '@/components/settings/H3GenModeSelect.vue'
 import FramePairSlots from '@/components/canvas/FramePairSlots.vue'
 import CanvasToolbarIcon from '@/components/canvas/CanvasToolbarIcon.vue'
 import NodeLinkPlus from '@/components/canvas/NodeLinkPlus.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import AspectRatioSeg from '@/components/common/AspectRatioSeg.vue'
 import ImageResolutionSeg from '@/components/common/ImageResolutionSeg.vue'
 import VideoSettingsPopover from '@/components/canvas/VideoSettingsPopover.vue'
@@ -733,6 +734,7 @@ function removeSelf() {
             @update:duration="duration = $event"
             @update:audio="generateAudio = $event"
           />
+          <NsfwSendButton />
           <button class="go" type="button" :disabled="generating || optimizingPrompt" :title="genLabel" @click="generate">↑</button>
         </div>
       </div>

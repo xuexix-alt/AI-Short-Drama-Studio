@@ -19,6 +19,7 @@ import { isPlayReady } from '@/services/ai'
 import { friendlyAiError, shouldToastAiError } from '@/services/ai/abort'
 import NodeBusyOverlay from '@/components/canvas/NodeBusyOverlay.vue'
 import NodeLinkPlus from '@/components/canvas/NodeLinkPlus.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 
 const props = defineProps<{
   id: string
@@ -683,6 +684,7 @@ async function generateThis(ev: Event, kind: 'play' | 'extract' | 'continue' = '
           >
             重写
           </button>
+          <NsfwSendButton />
           <button
             type="button"
             class="go"

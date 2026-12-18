@@ -131,6 +131,8 @@ export interface AppSettings {
   storyGenreId: string
   /** 内置短剧对白参考类型。 */
   scriptReferenceType: string
+  /** 发送前强制追加 NSFW 场景描写规范；关掉时按关键词自动检测。 */
+  nsfwForce: boolean
 }
 
 export interface DirectorSkillDoc {
@@ -512,7 +514,8 @@ function buildDefaults(): AppSettings {
     activeStorySkillId: GENERAL_STORY_SKILL_ID,
     storyStyleId: GENERAL_STORY_SKILL_ID,
     storyGenreId: GENERAL_STORY_SKILL_ID,
-    scriptReferenceType: 'auto'
+    scriptReferenceType: 'auto',
+    nsfwForce: false
   }
 }
 
@@ -657,6 +660,7 @@ function parseSettings(raw: string | null): AppSettings {
       storyStyleId: resolveStoryPreference(parsed.storyStyleId, parsed.activeStorySkillId, 'style', Boolean(normalizeDirectorSkill(parsed.directorSkill))),
       storyGenreId: resolveStoryPreference(parsed.storyGenreId, parsed.activeStorySkillId, 'genre', Boolean(normalizeDirectorSkill(parsed.directorSkill))),
       scriptReferenceType: typeof parsed.scriptReferenceType === 'string' ? parsed.scriptReferenceType : 'auto',
+      nsfwForce: parsed.nsfwForce === true,
       activeStorySkillId: normalizeStorySkillId(
         parsed.activeStorySkillId,
         Boolean(normalizeDirectorSkill(parsed.directorSkill))

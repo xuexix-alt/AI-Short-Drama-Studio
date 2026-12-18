@@ -13,6 +13,7 @@ import {
 } from '@/utils/consistency'
 import GlassCard from '@/components/common/GlassCard.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Tag from '@/components/common/Tag.vue'
 import ProgressRing from '@/components/common/ProgressRing.vue'
@@ -502,6 +503,7 @@ function next() {
       <div class="head-actions">
         <GradientButton type="ghost" @click="router.push('/storyboard')">← 上一步</GradientButton>
         <ImageModelSelect />
+        <NsfwSendButton />
         <GradientButton
           icon="✨"
           :loading="generating.size > 0"

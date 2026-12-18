@@ -10,6 +10,7 @@ import { getVideoPromptStyle } from '@/services/ai/runtime'
 import { effectiveShotAudioMode } from '@/utils/shot'
 import GlassCard from '@/components/common/GlassCard.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Tag from '@/components/common/Tag.vue'
 import ProgressRing from '@/components/common/ProgressRing.vue'
@@ -355,6 +356,7 @@ function next() {
                 : '首尾帧已齐'
           }}
         </GradientButton>
+        <NsfwSendButton />
         <GradientButton
           icon="✨"
           :loading="generating.size > 0"

@@ -4,6 +4,7 @@ import { llmSetupReady, runSetupAgentTurn, type SetupEvent, type SetupMessage } 
 import { friendlyAiError, isAbortError, isTimeoutAbort } from '@/services/ai/abort'
 import { namedModelGroups } from '@/stores/settings'
 import { useSettingsStore, endpointReady } from '@/stores'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 
 const emit = defineEmits<{
   open: [section: string]
@@ -228,6 +229,7 @@ const statusText = computed(() => {
         />
         <div class="actions">
           <span class="hint">换行直接回车，Ctrl+Enter 发送</span>
+          <NsfwSendButton />
           <button v-if="busy" type="button" class="stop" @click="cancel">停止</button>
           <button v-else type="submit" class="go" :disabled="!input.trim()">发送</button>
         </div>

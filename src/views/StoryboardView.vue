@@ -7,6 +7,7 @@ import { blobToChatImageUrl } from '@/services/ai/client'
 import { lookFromScript } from '@/utils/visualStyle'
 import GlassCard from '@/components/common/GlassCard.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingDots from '@/components/common/LoadingDots.vue'
 import Tag from '@/components/common/Tag.vue'
@@ -223,6 +224,7 @@ function movementLabel(m: Shot['cameraMovement']): string {
       </div>
       <div class="head-actions">
         <GradientButton type="ghost" @click="router.push('/script')">← 上一步</GradientButton>
+        <NsfwSendButton />
         <GradientButton
           icon="✨"
           :loading="generating"

@@ -25,6 +25,7 @@ import VideoSettingsPopover from '@/components/canvas/VideoSettingsPopover.vue'
 import { pickDocImageResolution, pickDocVideoResolution, videoResolutionChoices, type DocImageResolution } from '@/services/ai/modelOptions'
 import CanvasToolbarIcon from '@/components/canvas/CanvasToolbarIcon.vue'
 import NodeLinkPlus from '@/components/canvas/NodeLinkPlus.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import { canBuildExport } from '@/utils/timeline'
 import { effectiveShotAudioMode, needsExternalTts } from '@/utils/shot'
 import { defaultPropSheetPrompt, fillEmptyGeneratePrompt, shotFrameSendPrompt } from '@/utils/nodePrompt'
@@ -1388,6 +1389,7 @@ const cropStyle = computed(() => ({
           @update:duration="setShotDuration($event)"
           @update:audio="generateAudio = $event"
         />
+        <NsfwSendButton />
         <button
           v-if="genLabel"
           class="go"

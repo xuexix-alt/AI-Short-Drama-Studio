@@ -15,6 +15,7 @@ import { llmModelGroups } from '@/stores/settings'
 import GlassCard from '@/components/common/GlassCard.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
 import Tag from '@/components/common/Tag.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import { pickScriptFile } from '@/utils/pickPlayFile'
 import { markdownToHtml } from '@/utils/markdown'
 import { parseScriptDoc, serializeScriptDoc, toEpisodes, updateEpisode } from '@/utils/scriptEpisodes'
@@ -1093,7 +1094,7 @@ onMounted(async () => {
           </div>
           <label class="writing-mode"><span>创作方式</span><select v-model="writingMode" :disabled="episodeWriting"><option value="auto">自动判断</option><option value="series">整部剧本 · 先大纲</option><option value="episode">只写当前一集</option></select></label>
           <textarea v-model="episodeHint" class="writing-input" placeholder="告诉我这一集想怎么写，或需要修改哪里…" :disabled="episodeWriting" @keydown.ctrl.enter.prevent="writeCurrentEpisode" />
-          <div class="writing-actions"><span>Ctrl + Enter 发送</span><button v-if="episodeWriting" class="writing-send cancel" type="button" @click="cancelEpisodeWrite">取消生成</button><button v-else class="writing-send" type="button" :disabled="writingHistoryLoading" @click="writeCurrentEpisode">发送 ✦</button></div>
+          <div class="writing-actions"><span>Ctrl + Enter 发送</span><div class="writing-send-group"><NsfwSendButton /><button v-if="episodeWriting" class="writing-send cancel" type="button" @click="cancelEpisodeWrite">取消生成</button><button v-else class="writing-send" type="button" :disabled="writingHistoryLoading" @click="writeCurrentEpisode">发送 ✦</button></div></div>
         </div>
       </aside>
       </div>
@@ -1334,6 +1335,7 @@ onMounted(async () => {
 .writing-input:focus { background: var(--nb-bg-2); }
 .writing-input::placeholder { color: var(--nb-t4); }
 .writing-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.writing-send-group { display: flex; align-items: center; gap: 8px; }
 .writing-actions > span { color: var(--nb-t3); font-size: 10px; }
 .writing-send { padding: 7px 12px; border: 0; border-radius: 6px; background: var(--nb-accent); color: var(--nb-accent-ink); font-size: 12px; font-weight: 650; cursor: pointer; }
 .writing-send:hover { background: #67e4fb; }

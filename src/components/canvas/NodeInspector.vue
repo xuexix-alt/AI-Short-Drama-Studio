@@ -25,6 +25,7 @@ import TtsModelSelect from '@/components/settings/TtsModelSelect.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
 import AspectRatioSeg from '@/components/common/AspectRatioSeg.vue'
 import AssetPicker from '@/components/common/AssetPicker.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import { openLightbox } from '@/composables/useLightbox'
 import { cssAspectRatio } from '@/services/canvas/layout'
 import { nextExtractStage, type ExtractStage } from '@/services/canvas/pipeline'
@@ -1027,6 +1028,7 @@ async function optimizeVideoPrompt() {
         <div class="lab-row">
           <label>实际出视频提示词</label>
           <div class="lab-actions">
+            <NsfwSendButton />
             <button
               class="link"
               type="button"
@@ -1104,6 +1106,7 @@ async function optimizeVideoPrompt() {
       <template v-if="node.type === 'videoGen'">
         <div class="lab-row">
           <label>实际出视频提示词</label>
+          <NsfwSendButton />
           <button
             class="link"
             type="button"

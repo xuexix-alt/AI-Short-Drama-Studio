@@ -20,6 +20,7 @@ import type { TraceRow, TraceStatus } from '@/services/canvas/agentTrace'
 import type { AgentAutonomy, AspectRatio, CanvasNode, VideoResolution } from '@/types'
 import AgentRichText from './AgentRichText.vue'
 import AgentTraceList from './AgentTraceList.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import {
   CUSTOM_STORY_SKILL_ID,
   GENERAL_STORY_SKILL_ID,
@@ -1064,6 +1065,7 @@ function visibleRows(rows: TraceRow[]) {
           <button type="button" class="bar-btn capture-switch" role="switch" :aria-checked="continuousEnabled" :class="{ on: continuousEnabled }" :disabled="busy" title="开启后将进行连续拍摄：先分析已有剧本、确认场景资产，再按模型时长拆分，同场使用真实末帧接续。关闭后恢复原模式。" @click="toggleContinuous">
             <span class="capture-switch-track" aria-hidden="true"><span /></span><span>连续拍</span>
           </button>
+          <NsfwSendButton />
           <button
             v-if="busy"
             type="button"

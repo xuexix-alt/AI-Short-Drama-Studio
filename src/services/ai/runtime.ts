@@ -21,6 +21,11 @@ export function getAIMode(): AIMode {
   return 'real'
 }
 
+/** 发送按钮上的 NSFW 开关：开启后每次模型请求都追加 NSFW 场景描写规范。 */
+export function getNsfwForced(): boolean {
+  return pick()?.nsfwForce === true
+}
+
 export function getLlmConfig() {
   const d = envDefaults().llm
   const s = pick()?.llm

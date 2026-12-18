@@ -33,7 +33,28 @@
 npm run test:nsfw
 ```
 
-覆盖：SFW 不误报、单一中信号不触发、明确 NSFW 命中、明确请求命中、规范关键句存在、system 词不参与检测、追加不修改入参、不重复注入、无 system 时新建。
+覆盖：SFW 不误报、单一中信号不触发、明确 NSFW 命中、明确请求命中、规范关键句存在、system 词不参与检测、追加不修改入参、不重复注入、无 system 时新建、强制开关、调用状态复位。
+
+## 发送按钮旁的 NSFW 按钮
+
+`src/components/common/NsfwSendButton.vue` 放在各处发送 / 生成 / 优化按钮旁：
+
+- 画布智能体输入栏（`AgentChat.vue`）
+- 剧本管理的 AI 编剧助手发送行（`ScriptsView.vue`）
+- 剧本节点、自由图片/视频节点、流水线节点的发送/生成区（`ScriptDocNode.vue`、`FreeformGenNode.vue`、`PipelineNode.vue`）
+- 节点检查器的「优化提示词」区域（`NodeInspector.vue`）
+- 画布工具栏「一键优化全部视频提示词」（`StudioView.vue`）
+- 分镜拆解 / 文案准备 / AI 配图 / AI 视频的页头主操作（`StoryboardView.vue`、`ScriptView.vue`、`ImagesView.vue`、`VideosView.vue`）
+
+按钮三种状态：
+
+| 状态 | 显示 | 含义 |
+|---|---|---|
+| 空闲 | `NSFW`（灰色） | 自动检测；最近一次请求未追加规范 |
+| 自动调用 | `NSFW 自动`（琥珀色） | 最近一次真实模型请求检测到成人情节并追加了规范 |
+| 强制调用 | `NSFW 已调用`（红色） | 已开启强制模式；每次模型请求都追加规范 |
+
+点击按钮在「自动」与「强制」间切换，状态存进 `settings.config.nsfwForce`（随设置持久化，所有页面共享同一个开关）。状态来自 `nsfwPrompt.ts` 的 `getNsfwCallStatus()` / `subscribeNsfwCallStatus()`——只有真正经过 `callLLM` 或画布智能体 `planStudioActions` 的请求才会更新，SFW 请求会把状态复位为未调用。
 
 ## 调整
 

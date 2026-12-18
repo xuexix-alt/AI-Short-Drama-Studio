@@ -21,6 +21,7 @@ import {
 } from '@/services/canvas/references'
 import { isDesktop, desktop } from '@/services/desktop'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import PipelineNode from '@/components/canvas/PipelineNode.vue'
 import CaptureTextNode from '@/components/canvas/CaptureTextNode.vue'
 import ResizableNode from '@/components/canvas/ResizableNode.vue'
@@ -1229,6 +1230,7 @@ function goClassic() {
         {{ project.current.folderPath }}
       </span>
       <div class="spacer" />
+      <NsfwSendButton />
       <button class="icon-btn" title="再看一遍新手引导" @click="guideOpen = true">
         <span class="guide-mark">?</span>
       </button>

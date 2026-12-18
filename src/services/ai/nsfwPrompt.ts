@@ -22,6 +22,37 @@ export interface NsfwPromptMessage {
   content: unknown
 }
 
+export interface NsfwCallStatus {
+  applied: boolean
+  at: number
+}
+
+const statusListeners = new Set<(status: NsfwCallStatus) => void>()
+let lastStatus: NsfwCallStatus = { applied: false, at: 0 }
+
+/** 最近一次真实模型请求是否追加了 NSFW 规范，供发送按钮显示调用状态。 */
+export function getNsfwCallStatus(): NsfwCallStatus {
+  return lastStatus
+}
+
+export function subscribeNsfwCallStatus(listener: (status: NsfwCallStatus) => void): () => void {
+  statusListeners.add(listener)
+  return () => {
+    statusListeners.delete(listener)
+  }
+}
+
+function reportNsfwCall(applied: boolean): void {
+  lastStatus = { applied, at: Date.now() }
+  for (const listener of statusListeners) {
+    try {
+      listener(lastStatus)
+    } catch {
+      /* 单个订阅者出错不影响其它按钮 */
+    }
+  }
+}
+
 /** 直接词与明确成人内容请求。 */
 const NSFW_REQUEST_RE =
   /(?:nsfw|r[-\s]?18(?!\d)|18\s*\+|色情|成人情节|成人内容|成人场景|情色|露骨|性描写|性场景|黄文|肉文|写肉|smut|explicit\s+sex|write\s+(?:a\s+)?sex\s+scene|sex\s+scene)/i
@@ -127,15 +158,23 @@ export function detectNsfwScene(text: string): boolean {
 
 /** 从消息数组（跳过 system）生成 NSFW 规范；未检测到返回空字符串。 */
 export function nsfwGuidanceForMessages(
-  messages: ReadonlyArray<{ role?: string; content?: unknown }>
+  messages: ReadonlyArray<{ role?: string; content?: unknown }>,
+  force = false
 ): string {
-  if (!NSFW_GUIDANCE_ENABLED) return ''
+  if (!NSFW_GUIDANCE_ENABLED) {
+    reportNsfwCall(false)
+    return ''
+  }
   const text = messages
     .filter((message) => message.role !== 'system')
     .map((message) => extractPromptText(message.content))
     .filter(Boolean)
     .join('\n')
-  if (!detectNsfwScene(text)) return ''
+  if (!force && !detectNsfwScene(text)) {
+    reportNsfwCall(false)
+    return ''
+  }
+  reportNsfwCall(true)
   return `${NSFW_PROMPT_MARKER}\n\n${NSFW_SCENE_GUIDANCE}`
 }
 
@@ -143,8 +182,8 @@ export function nsfwGuidanceForMessages(
  * 检测到 NSFW 场景时，把规范追加到 system 消息；没有 system 就在最前面新建一条。
  * 返回新数组，不修改入参；已有标记时不重复添加。
  */
-export function applyNsfwPromptSpec<T extends NsfwPromptMessage>(messages: T[]): T[] {
-  const guidance = nsfwGuidanceForMessages(messages)
+export function applyNsfwPromptSpec<T extends NsfwPromptMessage>(messages: T[], force = false): T[] {
+  const guidance = nsfwGuidanceForMessages(messages, force)
   if (!guidance) return messages
 
   const index = messages.findIndex((message) => message.role === 'system')

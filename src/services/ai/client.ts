@@ -9,7 +9,7 @@ import { desktop, isDesktop } from '@/services/desktop'
 import { parseJsonRobust } from '@/utils/jsonRepair'
 import { finalAnswerText } from './finalAnswer'
 import { mockLLM } from './mock'
-import { getAIMode, getLlmConfig, getVisionConfig } from './runtime'
+import { getAIMode, getLlmConfig, getNsfwForced, getVisionConfig } from './runtime'
 import { applyPromptCombo } from './promptCombo'
 import { applyNsfwPromptSpec } from './nsfwPrompt'
 
@@ -153,7 +153,7 @@ export async function callLLM(req: LLMRequest): Promise<LLMResponse> {
     return mockLLM(req)
   }
 
-  const messages = applyPromptCombo(applyNsfwPromptSpec(req.messages))
+  const messages = applyPromptCombo(applyNsfwPromptSpec(req.messages, getNsfwForced()))
   const { abortableDelay, controlledSignal, isAbortError, llmAbortError, throwIfAborted } =
     await import('./abort')
   const timeoutMs = req.timeoutMs ?? 120_000

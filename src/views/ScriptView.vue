@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useProjectStore, useToastStore, useAssetsStore } from '@/stores'
 import GlassCard from '@/components/common/GlassCard.vue'
 import GradientButton from '@/components/common/GradientButton.vue'
+import NsfwSendButton from '@/components/common/NsfwSendButton.vue'
 import { openLightbox } from '@/composables/useLightbox'
 import { desktop, isDesktop } from '@/services/desktop'
 import { pickLocalFiles } from '@/utils/pickLocalFiles'
@@ -477,6 +478,7 @@ async function removeProductImage(id: string) {
           @click="importMarkdown"
         >导入 Markdown</GradientButton>
         <GradientButton type="ghost" @click="exportMarkdown">导出剧本</GradientButton>
+        <NsfwSendButton />
         <GradientButton icon="✨" @click="generateAndNext">保存并生成分镜</GradientButton>
       </div>
     </header>

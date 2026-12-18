@@ -12,7 +12,13 @@ const mod = await import(
   'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64')
 )
 
-const { detectNsfwScene, nsfwGuidanceForMessages, applyNsfwPromptSpec, NSFW_PROMPT_MARKER } = mod
+const {
+  detectNsfwScene,
+  nsfwGuidanceForMessages,
+  applyNsfwPromptSpec,
+  getNsfwCallStatus,
+  NSFW_PROMPT_MARKER
+} = mod
 
 // SFW 不误报
 assert.equal(detectNsfwScene('他推开院门，月光落在青石台阶上，远处传来更夫的梆子声。'), false)
@@ -74,4 +80,18 @@ assert.equal(withSystem[0].role, 'system')
 assert.ok(withSystem[0].content.includes(NSFW_PROMPT_MARKER))
 assert.equal(withSystem[1], noSystem[0])
 
-console.log('PASS nsfw scene detection, conditional guidance injection, no duplicate, SFW untouched')
+// 发送按钮强制开关：SFW 也追加
+const forced = applyNsfwPromptSpec(
+  [{ role: 'system', content: '任务：写雨天告别。' }, { role: 'user', content: '两个人站在站台。' }],
+  true
+)
+assert.ok(forced[0].content.includes(NSFW_PROMPT_MARKER))
+assert.equal(getNsfwCallStatus().applied, true, '强制调用后状态为已调用')
+
+// 关掉强制后，下一次 SFW 请求把状态复位
+applyNsfwPromptSpec([{ role: 'user', content: '两个人站在站台，列车进站。' }], false)
+assert.equal(getNsfwCallStatus().applied, false, 'SFW 请求后状态为未调用')
+
+console.log(
+  'PASS nsfw scene detection, conditional guidance injection, forced toggle, call status, no duplicate, SFW untouched'
+)
