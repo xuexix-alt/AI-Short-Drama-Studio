@@ -33,6 +33,7 @@ interface ImportMetaEnv {
   readonly VITE_MUSIC_BASE_URL: string
   readonly VITE_MUSIC_API_KEY: string
   readonly VITE_MUSIC_MODEL: string
+  readonly VITE_DSH_PURGE_PROMPT: string
 }
 
 interface ImportMeta {

@@ -10,6 +10,8 @@ import { parseJsonRobust } from '@/utils/jsonRepair'
 import { finalAnswerText } from './finalAnswer'
 import { mockLLM } from './mock'
 import { getAIMode, getLlmConfig, getVisionConfig } from './runtime'
+import { applyPromptCombo } from './promptCombo'
+import { applyNsfwPromptSpec } from './nsfwPrompt'
 
 export type LLMContentPart =
   | { type: 'text'; text: string }
@@ -151,6 +153,7 @@ export async function callLLM(req: LLMRequest): Promise<LLMResponse> {
     return mockLLM(req)
   }
 
+  const messages = applyPromptCombo(applyNsfwPromptSpec(req.messages))
   const { abortableDelay, controlledSignal, isAbortError, llmAbortError, throwIfAborted } =
     await import('./abort')
   const timeoutMs = req.timeoutMs ?? 120_000
@@ -164,10 +167,10 @@ export async function callLLM(req: LLMRequest): Promise<LLMResponse> {
     throw new Error(`[AI] 真实模式但没配 ${label} 地址或密钥，请到设置页配置`)
   }
 
-  const withImages = hasImageParts(req.messages)
+  const withImages = hasImageParts(messages)
   const body: Record<string, unknown> = {
     model,
-    messages: req.messages,
+    messages,
     temperature: req.temperature ?? 0.7
   }
   if (!req.useProviderOutputLimit) body.max_tokens = req.maxTokens ?? (withImages ? 8192 : 4000)
@@ -282,7 +285,7 @@ export async function callLLM(req: LLMRequest): Promise<LLMResponse> {
             Math.max(Math.ceil((Number(body.max_tokens) || 4000) * 1.5), 6000)
           ) } : {}),
           messages: [
-            ...req.messages,
+            ...messages,
             ...(content.trim() ? ([{ role: 'assistant', content }] as LLMMessage[]) : []),
             {
               role: 'user',

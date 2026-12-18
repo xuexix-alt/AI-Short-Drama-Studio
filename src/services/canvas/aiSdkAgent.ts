@@ -9,6 +9,8 @@ import { z } from 'zod'
 import { desktop, isDesktop } from '@/services/desktop'
 import { getLlmConfig } from '@/services/ai/runtime'
 import { finalAnswerText } from '@/services/ai/finalAnswer'
+import { composeSystemPrompt } from '@/services/ai/promptCombo'
+import { nsfwGuidanceForMessages } from '@/services/ai/nsfwPrompt'
 import { canvasVisionReady } from './agentMedia'
 import type { AgentToolName } from './toolRegistry'
 
@@ -167,9 +169,11 @@ export async function planStudioActions(options: {
   const useTools = options.tools !== false
   const enabled = new Set(useTools ? available.filter(name => name !== 'inspect_canvas_image' || canvasVisionReady()) : [])
   const tools = Object.fromEntries(Object.entries(studioAgentTools).filter(([name]) => enabled.has(name)))
+  const nsfwGuidance = nsfwGuidanceForMessages(options.messages)
+  const systemPrompt = nsfwGuidance ? `${options.system}\n\n${nsfwGuidance}` : options.system
   const result = await generateText({
     model: studioChatModel(),
-    system: options.system,
+    system: composeSystemPrompt(systemPrompt),
     messages: options.messages,
     ...(enabled.size ? { tools, toolChoice: 'auto' as const } : {}),
     temperature: options.temperature ?? 0.2,
