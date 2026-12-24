@@ -109,7 +109,7 @@ export function buildProjectContext(userText: string) {
       name: p.name,
       /** 当前生成配置：用户在智能体底栏选的比例与模型，生成时直接照此执行 */
       genConfig: {
-        visualStyleOverride: p.script?.visualStyleOverride || null,
+        visualStyleOverride: p.visualStylePreference || p.script?.visualStyleOverride || null,
         aspectRatio: p.settings.aspectRatio,
         imageModel: imageProfile ? `${imageProfile.name} · ${imageProfile.model}` : null,
         videoModel: videoProfile ? videoProfile.name : null
@@ -137,6 +137,7 @@ export function buildProjectContext(userText: string) {
         ? {
             script: {
               topic: p.script.topic,
+              writingDecisions: p.writing?.decisions || undefined,
               content: truncate(p.script.content, 1600),
               keywords: p.script.keywords,
               style: p.script.style,

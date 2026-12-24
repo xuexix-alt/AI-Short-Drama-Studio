@@ -509,6 +509,7 @@ export interface Scene {
 
 /** 完整项目 */
 export interface Project {
+  writing?: import('@/services/canvas/writingSession').WritingSession
   id: ID
   name: string
   script: Script | null
@@ -554,6 +555,7 @@ export interface Project {
   continuousCaptureEnabled?: boolean
   /** 用户明确选择的画风，独立于模型生成的美学描述。 */
   visualStylePreference?: string
+  pendingVisualStyle?: import('@/services/canvas/styleTurn').PendingStyle
   /** 连续拍等待用户确认画风时保留本次剧本。 */
   continuousPendingScript?: string
   continuousCapture?: import('@/services/continuous/model').CaptureState

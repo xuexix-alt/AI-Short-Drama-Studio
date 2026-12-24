@@ -131,6 +131,8 @@ async function withControl<T>(
   timeoutMs: number,
   parent?: AbortSignal
 ): Promise<T> {
+  // 编剧每次请求独立计时，用户回答问题不占用请求时限。
+  if (!timeoutMs) return run(parent ?? new AbortController().signal)
   const control = controlledSignal(parent, timeoutMs)
   try {
     if (control.signal.aborted) throw abortError(tool)
@@ -429,6 +431,10 @@ export function verifyRegisteredTool(raw: unknown): string | null {
 
 const noCost = () => ({ calls: 0, seconds: 1 })
 const oneLlm = () => ({ calls: 1, seconds: 180 })
+const writingEstimate = () => {
+  const calls = useProjectStore().current?.writing?.mode === 'deep' ? 4 : 3
+  return { calls, seconds: calls * 180 }
+}
 const oneImage = () => ({ calls: 1, seconds: 45 })
 const oneVideo = () => ({ calls: 1, seconds: 180 })
 const oneAudio = () => ({ calls: 1, seconds: 20 })
@@ -502,6 +508,7 @@ const definitions: ToolDefinition[] = [
       const script = project.current?.script
       if (!script) throw new AgentToolError('当前没有剧本，无法设置项目画风', action.tool, 'invalid_action')
       const visualStyleOverride = action.text!.trim()
+      project.current!.visualStylePreference = visualStyleOverride
       project.setScript({ ...script, visualStyleOverride,
         style: inferVisualStyleFromText(visualStyleOverride) || script.style })
       await project.save()
@@ -537,11 +544,11 @@ const definitions: ToolDefinition[] = [
       }
       const topic = topicFromBrief(text) || cur.name
       const inferred = inferVisualStyleFromText(text)
-      const style = inferred || cur.script?.style || 'cinematic'
+      const style = inferVisualStyleFromText(cur.visualStylePreference) || inferred || cur.script?.style || 'cinematic'
       cur.name = topic
       if (!cur.script) {
         project.setScript({
-          id: `s_${Date.now().toString(36)}`, topic, content: text, keywords: [], style,
+          id: `s_${Date.now().toString(36)}`, topic, content: text, keywords: [], style, visualStyleOverride: cur.visualStylePreference,
           aspectRatio: cur.settings.aspectRatio,
           shotDuration: cur.settings.defaultShotDuration || 5,
           playReady: false,
@@ -561,7 +568,7 @@ const definitions: ToolDefinition[] = [
     }
   },
   {
-    name: 'generate_play', phase: 0, timeoutMs: 420_000, estimate: oneLlm,
+    name: 'generate_play', phase: 0, timeoutMs: 0, estimate: writingEstimate,
     async execute(action, ctx) {
       const project = useProjectStore()
       const script = project.current?.script
@@ -574,28 +581,30 @@ const definitions: ToolDefinition[] = [
       const { runGeneratePlay } = await import('./runner')
       await runGeneratePlay(ctx.onLog, ctx.signal, undefined, {
         mode: 'write',
-        brief: action.text
+        brief: action.text,
+        instruction: ctx.request
       })
       revealCanvas('script')
       return '完整剧本已写好。下一步只拆人物，不会同时拆场景和分镜。'
     }
   },
   {
-    name: 'continue_play', phase: 0, timeoutMs: 420_000, estimate: oneLlm,
+    name: 'continue_play', phase: 0, timeoutMs: 0, estimate: writingEstimate,
     async execute(action, ctx) {
       const script = useProjectStore().current?.script
       if (script?.origin === 'imported' && permittedScriptEdit(ctx.request) !== 'continue') throw Error('保留导入原稿；只有明确要求续写才会追加剧情。')
       const { runGeneratePlay } = await import('./runner')
       await runGeneratePlay(ctx.onLog, ctx.signal, undefined, {
         mode: 'continue',
-        hint: action.text
+        hint: action.text,
+        instruction: ctx.request
       })
       revealCanvas('script')
       return '已按当前剧后续写（保留原场次）。若已提炼过节点，请在「分镜关键帧」分组点重新提取以同步新场。'
     }
   },
   {
-    name: 'generate_storyboard', phase: 0, timeoutMs: 420_000, estimate: oneLlm,
+    name: 'generate_storyboard', phase: 0, timeoutMs: 0, estimate: writingEstimate,
     async execute(action, ctx) {
       const project = useProjectStore()
       const script = project.current?.script
@@ -608,7 +617,8 @@ const definitions: ToolDefinition[] = [
       const { runGeneratePlay } = await import('./runner')
       await runGeneratePlay(ctx.onLog, ctx.signal, undefined, {
         mode: 'write',
-        brief: action.text
+        brief: action.text,
+        instruction: ctx.request
       })
       revealCanvas('script')
       return '完整剧本已写好（第一步，未拆节点）。回「继续」只拆人物。'
@@ -1238,7 +1248,8 @@ export function estimateRequestText(text: string): ToolEstimate {
   const plannedShots = Math.max(1, requestedShots || c.images || c.videos || c.audio || 6)
   let calls = 0
   let seconds = 0
-  if (/拆|剧本|分镜|脚本/.test(t)) { calls += 1; seconds += 30 }
+  if (/写.*剧本|剧本.*生成|续写|改编/.test(t)) { ({ calls, seconds } = writingEstimate()) }
+  else if (/拆|剧本|分镜|脚本/.test(t)) { calls += 1; seconds += 30 }
   if (/人设|角色图|四视图/.test(t)) { calls += Math.max(1, c.sheets); seconds += Math.max(1, c.sheets) * 45 }
   if (/资产图/.test(t)) { calls += Math.max(1, c.props); seconds += Math.max(1, c.props) * 45 }
   if (/场景|底板/.test(t)) { calls += Math.max(1, c.scenes); seconds += Math.max(1, c.scenes) * 45 }
@@ -1253,8 +1264,8 @@ export function estimateRequestText(text: string): ToolEstimate {
     const images = c.images || plannedShots
     const videos = c.videos || plannedShots
     const audio = c.audio || plannedShots
-    calls = 1 + sheets + scenes + boards + images + videos + audio
-    seconds = 30 + (sheets + scenes + boards + images) * 45 + videos * 180 + audio * 20
+    calls = writingEstimate().calls + sheets + scenes + boards + images + videos + audio
+    seconds = writingEstimate().seconds + (sheets + scenes + boards + images) * 45 + videos * 180 + audio * 20
   }
   return { calls, seconds }
 }

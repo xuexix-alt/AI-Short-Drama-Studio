@@ -40,8 +40,8 @@ export const STYLE_ALIASES: Record<VisualStyle, string[]> = {
   'pixel-art': ['像素风格', '像素风', 'pixel-art', 'pixel art', '像素画', '像素'],
   '3d-render': ['3d动画', '3d 动画', '三维动画', '3d stylized animation', 'pixar', '皮克斯', '三维渲染', '3d渲染', '3d-render', 'blender', 'octane', 'c4d'],
   anime: ['日系动画', '二次元', '赛璐璐', '动漫风', '动画风', 'anime', '动漫', '动画'],
-  photorealistic: ['写实摄影', '超写实', 'photorealistic', '纪实摄影', '真人实拍'],
-  cinematic: ['电影剧照', '院线电影', '胶片摄影', '电影感', 'cinematic', '胶片颗粒']
+  photorealistic: ['写实摄影', '超写实', 'photorealistic', '纪实摄影', '真人实拍', '真人写实'],
+  cinematic: ['电影剧照', '院线电影', '胶片摄影', '电影质感', '电影感', 'cinematic', '胶片颗粒']
 }
 
 const INFER_ORDER: VisualStyle[] = [

@@ -268,6 +268,8 @@ async function applyImportedMarkdown(text: string, filename: string) {
   if (existing && !confirm('导入会替换当前剧本正文，确定吗？')) return false
   try {
     const script = scriptFromImportedPlay(project.current, text, filename)
+    if (project.current.writing?.pending) throw Error('请先取消右侧编剧提问再导入')
+    if (project.current.writing) project.current.writing.decisions = ''
     project.setScript(script)
     project.applyPlayTitle(script.topic)
     if (project.current.pipelineMode !== 'img2video') project.setPlayApproved(false)

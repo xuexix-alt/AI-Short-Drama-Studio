@@ -1,3 +1,4 @@
+import { askUser, type Interview, type WritingRequest } from './writingSession'
 import {
   useProjectStore,
   useAssetsStore,
@@ -1975,10 +1976,11 @@ export async function runGeneratePlay(
   onProgress?: (msg: string) => void,
   signal?: AbortSignal,
   model?: string,
-  opts?: { mode?: 'write' | 'continue'; hint?: string; brief?: string }
+  opts?: WritingRequest & { resume?: { card: Interview; answer: string } }
 ) {
   ensureNotCancelled(signal)
   const project = useProjectStore()
+  const initialProject = project.current
   const continueMode = opts?.mode === 'continue'
   const brief = opts?.brief?.trim()
   if (continueMode && !isPlayReady(project.current?.script)) {
@@ -2014,6 +2016,7 @@ export async function runGeneratePlay(
       /* skip */
     }
   }
+  if (project.current !== initialProject) throw Error('项目已切换，请重新生成')
   const look = lookFromTexts(
     requestStyle,
     requestTopic,
@@ -2027,9 +2030,32 @@ export async function runGeneratePlay(
     onProgress?.(`已按你的原话锁定画风：${look.medium}`)
   }
   const previousPlay = project.current.script.content || ''
+  const owner = project.current
+  const session = owner.writing
+  if (session?.pending) throw Error('请先回答或取消右侧的编剧提问')
+  const { resume, ...request } = opts || {}
+  const decisions = !continueMode && /新故事|换一个故事|全新剧本/.test(opts?.instruction || '') ? '' : session?.decisions || ''
   onProgress?.(continueMode ? '续写剧本…' : '写完整剧本…')
   const run = await generatePlay(
     {
+      writing: {
+        mode: session?.mode || 'smart',
+        instruction: opts?.instruction || (continueMode ? opts?.hint || '' : requestTopic + '\n' + requestContent),
+        decisions, resume, progress: onProgress,
+        async ask(data) {
+          if (owner !== project.current || owner.script?.content !== previousPlay) throw Error('项目或原稿已变更')
+          const answer = await askUser({
+            ...data, id: crypto.randomUUID(), model, request, source: previousPlay, note: '',
+            selected: data.questions.map(() => [])
+          }, signal)
+          if (owner !== project.current || owner.script?.content !== previousPlay) throw Error('项目或原稿已变更')
+          if (answer) {
+            owner.writing = { ...owner.writing, decisions: [decisions, data.answers, answer].filter(Boolean).join('\n').slice(-6000) }
+            await project.save()
+          }
+          return answer
+        }
+      },
       topic: requestTopic,
       content: requestContent,
       style: look.style,
@@ -2047,6 +2073,9 @@ export async function runGeneratePlay(
     onProgress,
     signal
   )
+  ensureNotCancelled(signal)
+  if (owner !== project.current || owner.script?.content !== previousPlay) throw Error('项目或原稿已变更，未覆盖现有内容')
+  owner.writing = { ...owner.writing, decisions: [decisions, run.result.decisions].filter(Boolean).join('\n').slice(-6000) }
   if (!continueMode) {
     project.setShots([])
     project.setSubjects([])
@@ -2335,6 +2364,7 @@ export async function runExtractStoryboard(
       keywords: project.current.script.keywords,
       targetDurationSec: resolveTargetDurationSec(project.current.script),
       mode: 'extract',
+      writingDecisions: project.current.writing?.decisions,
       model: resolveLlmModel(model),
       extractStartAt,
       extractStopAfter: extractStartAt,
@@ -2533,18 +2563,22 @@ export async function runScriptNode(
   signal?: AbortSignal,
   model?: string,
   continueHint?: string,
-  extractStage?: ExtractStage
+  extractStage?: ExtractStage,
+  resume?: { card: Interview; answer: string }
 ) {
   return withNodeJob('script', async () => {
     ensureNotCancelled(signal)
     const project = useProjectStore()
     const source = onProgress ? 'agent' : 'canvas'
+    const owner = project.current
     const label = scriptActivityLabel(kind, extractStage)
     const activity = trackActivity('script', label, source, (msg) => onProgress?.('script', msg))
     patchNode(project, 'script', 'running')
     try {
       if (kind === 'extract') {
         await runExtractStoryboard(activity.progress, signal, model, extractStage)
+      } else if (resume) {
+        await runGeneratePlay(activity.progress, signal, model, { ...resume.card.request, resume })
       } else if (kind === 'continue') {
         await runGeneratePlay(activity.progress, signal, model, { mode: 'continue', hint: continueHint })
       } else {
@@ -2559,7 +2593,10 @@ export async function runScriptNode(
             : '完整剧本已写到画布左侧'
       )
     } catch (e: any) {
-      patchNode(project, 'script', 'failed', e?.message ?? String(e))
+      if (project.current === owner) {
+        if (e?.name === 'AbortError') patchNode(project, 'script', 'idle')
+        else patchNode(project, 'script', 'failed', e?.message ?? String(e))
+      }
       activity.fail(e)
       throw e
     }

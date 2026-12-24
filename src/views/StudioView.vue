@@ -44,6 +44,9 @@ const assets = useAssetsStore()
 const toast = useToastStore()
 const router = useRouter()
 const agentOpen = ref(true)
+watch(() => project.current?.writing?.pending?.id, id => {
+  if (id) agentOpen.value = true
+}, { immediate: true })
 const GUIDE_KEY = 'aicut:guide:canvas'
 const guideOpen = ref(localStorage.getItem(GUIDE_KEY) !== 'done')
 function dismissGuide() {

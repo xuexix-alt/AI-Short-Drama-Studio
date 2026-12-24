@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WriterPanel from './WriterPanel.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { runAgentTurn, type AgentEvent, type AgentMessage } from '@/services/canvas/agent'
 import { runContinuousTurn } from '@/services/continuous/capture'
@@ -731,6 +732,8 @@ function visibleRows(rows: TraceRow[]) {
 
 <template>
   <aside class="agent">
+    <WriterPanel v-if="project.current?.writing?.pending" :key="project.current.writing.pending.id" />
+    <template v-else>
     <section class="target" :class="{ empty: !selectedNode }">
       <p class="k">当前选中</p>
       <p v-if="selectedNode" class="name">
@@ -943,6 +946,7 @@ function visibleRows(rows: TraceRow[]) {
                 </div>
               </div>
               <div v-else class="knowledge-preference">
+                <WriterPanel preferences />
                 <p class="pref-k">选择写作知识库</p>
                 <p class="pref-hint">写剧本时参考内置写作方法和原创对白示例；自动匹配按题材关键词选择，与剧本管理同步。</p>
                 <div class="knowledge-grid"><button v-for="item in SCRIPT_REFERENCE_OPTIONS" :key="item.value" type="button" class="knowledge-option" :class="{ on: scriptReferenceType === item.value }" @click="scriptReferenceType = item.value">{{ item.label }}</button></div>
@@ -1094,6 +1098,7 @@ function visibleRows(rows: TraceRow[]) {
         </div>
       </div>
     </form>
+    </template>
   </aside>
 </template>
 

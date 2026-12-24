@@ -33,7 +33,8 @@ import { extractJsonText, parseJsonRobust } from '@/utils/jsonRepair'
 import { boundSubjectIds, inferSubjectsFromText, shotCastText, subjectMatchKeys } from '@/utils/consistency'
 import { sceneConflictsWithShot, shotMentionsScene } from '@/utils/shotPlace'
 import { isPlaceholderSpokenLine } from './dialogue'
-import { mergeContinuedPlay } from '@/utils/playContinue'
+import { writer, validPlay, type WritingContext } from './writingPlan'
+import { playSceneHeadings, mergeContinuedPlay } from '@/utils/playContinue'
 import {
   extractPlayDirectives,
   extractSceneSlice,
@@ -48,6 +49,8 @@ import {
 } from '@/utils/scriptMarkdown'
 
 export interface StoryboardInput {
+  writing?: WritingContext
+  writingDecisions?: string
   topic: string
   content: string
   style: VisualStyle
@@ -1228,7 +1231,7 @@ async function extractShotOutline(
 ): Promise<{ outlines: ShotOutline[]; model?: string }> {
   const film = isFilmChapterInput(input)
   const longForm = isLongFormPlay(input, play)
-  const directives = extractPlayDirectives(play)
+  const directives = [extractPlayDirectives(play), input.writingDecisions && '创作决定（仅作参考，剧本原文优先）：' + input.writingDecisions].filter(Boolean).join('\n')
   onProgress?.(
     film
       ? '按剧本拍点出分镜场记（动作、对白、不拍清单）…'
@@ -1686,7 +1689,7 @@ ${extractPlayForSceneStage(play)}`
         ? `目标成片 ${targetDurationSec} 秒，单镜最长 ${maxShotSec} 秒 → ${workBatches.length} 个小组（${slices.join(' + ')} 秒）`
         : `已拆成 ${workBatches.length} 个剧情工作包；每包最多 ${SHOTS_PER_BATCH} 镜，同时运行 ${Math.min(SHOT_BATCH_CONCURRENCY, workBatches.length)} 个小组…`
     )
-    const directives = extractPlayDirectives(play)
+    const directives = [extractPlayDirectives(play), input.writingDecisions && '创作决定（仅作参考，剧本原文优先）：' + input.writingDecisions].filter(Boolean).join('\n')
     const batchShots: Array<Record<string, unknown>[] | undefined> = new Array(workBatches.length)
     const batchModels: Array<string | undefined> = new Array(workBatches.length)
     // 有时长切片时，一组只出一镜，时长就是这一片的秒数。
@@ -3004,6 +3007,7 @@ export function applyAestheticToScript(
 }
 
 export interface PlayDraftResult {
+  decisions?: string
   topic: string
   playMarkdown: string
   aesthetic?: string
@@ -3315,7 +3319,7 @@ function playScaleBrief(targetSec: number | undefined): string {
   const scenes = Math.max(2, Math.min(6, Math.round(target / 15)))
   const chars = Math.max(400, Math.round(target * 18))
   const lines = Math.max(4, Math.round(target / 5))
-  return `目标成片时长：${target} 秒（硬约束，必须照它定规模）。成片允许 ${target - DURATION_TOLERANCE_SEC}–${target + DURATION_TOLERANCE_SEC} 秒，超出这个窗口就不合格。按 ${target} 秒反推：分场不超过 ${scenes} 场；分场正文（不含人物小传与环境清单）控制在 ${chars} 字以内；对白总量控制在 ${lines} 句以内。宁可写短、写透，也不要铺场面——多写一场，后面分镜就超预算、成片就拖长。`
+  return `目标成片时长：${target} 秒（硬约束，必须照它定规模）。成片允许 ${target - DURATION_TOLERANCE_SEC}–${target + DURATION_TOLERANCE_SEC} 秒，超出这个窗口就不合格。参考规模约 ${scenes} 场、正文 ${chars} 字以内、对白 ${lines} 句左右。根据戏型调整，文戏按实际语速和停顿估算，动作戏按动作与反应耗时估算，不强凑场数或句数。`
 }
 
 async function realGeneratePlay(input: StoryboardInput): Promise<{ result: PlayDraftResult; model?: string }> {
@@ -3328,21 +3332,35 @@ async function realGeneratePlay(input: StoryboardInput): Promise<{ result: PlayD
   const { model: cfgModel } = getLlmConfig()
   const model = resolvePlayModel(input) || cfgModel
   log(`→ ${continueMode ? '续写剧本' : '写剧本'} LLM: ${model}`)
+  const workshop = writer(model, input.signal)
+  const request = [
+    continueMode ? '续写方向：' + hint + '\n已有剧本：' + existingPlay : '要求：' + input.topic + '\n已有内容：' + (input.content || ''),
+    input.keywords?.join('、'), scaleBrief,
+    input.writing?.instruction && ![input.topic, input.content, hint, input.topic + '\n' + (input.content || '')].includes(input.writing.instruction)
+      ? '用户原话：' + input.writing.instruction : ''
+  ].filter(Boolean).join('\n')
+  const prepared = input.writing ? await workshop.prepare(request, input.writing) : undefined
+  input.writing?.progress?.('正在创作分场和对白…')
   const resp = await callLLM({
     disableThinking: true,
     messages: [
       {
         role: 'system',
         content: `${importedDirectorPrefix()}你是编剧。根据用户的要求和已有内容，直接写出剧本。
+${prepared?.skills || ''}
+若暂拟方案与用户决定冲突，按决定重新推导事件。保留用户指定的停点、人物数量和风格，禁止输出幕后规划。
+${continueMode ? '续写只输出新增的 ## 场景N｜标题 及正文，接着旧稿编号，省略标题和设定。' : '必须依次包含 # 剧名、## 故事背景、## 人物、## 环境与场景、## 场景1｜标题 及后续场次。'}
 只输出 Markdown 正文，不要 JSON，不要解释，不要自检。
 ${SHORT_DRAMA_WRITING_RULES}
-用简体中文。先写标题、故事背景、人物、环境与场景，再写分场。分场标题用「## 场景N｜标题」，对白用「**人物名：**」。
+用简体中文。分场标题用「## 场景N｜标题」，对白用「**人物名：**」。
 用户给了时长，就按这个时长写完。有交流的地方写出能念的对白。不要新增用户没提的价格和功效。
 ${scriptReferenceBrief(useSettingsStore().config.scriptReferenceType, input.topic, input.content, input.continueHint, ...(input.keywords || []))}`
       },
       {
         role: 'user',
-        content: continueMode
+        content: prepared
+          ? prepared.facts + '\n比例：' + (input.aspectRatio || '16:9') + '\n暂拟方案（服从以上用户决定）：' + prepared.plan
+          : continueMode
           ? `在已有剧本后面续写。保留已有场次原文，只往后加。
 
 续写方向：
@@ -3374,9 +3392,20 @@ ${scaleBrief}`
     .replace(/^```(?:markdown|md|text)?\s*/i, '')
     .replace(/\s*```$/, '')
     .trim()
+  if (prepared) {
+    if (continueMode && playMarkdown.startsWith(existingPlay)) playMarkdown = playMarkdown.slice(existingPlay.length).trim()
+    const previous = new Set(playSceneHeadings(existingPlay))
+    if (!validPlay(playMarkdown, continueMode) || (continueMode &&
+        (!/^##\s+场景/.test(playMarkdown) || playSceneHeadings(playMarkdown).some(h => previous.has(h))))) {
+      throw Error('剧本格式不完整或重复旧场次，请重新生成。原稿已保留。')
+    }
+    const revised = await workshop.check(playMarkdown, prepared.facts, input.writing?.progress)
+    if (validPlay(revised, continueMode)) playMarkdown = revised
+  }
   if (continueMode) playMarkdown = mergeContinuedPlay(existingPlay, playMarkdown)
   if (playMarkdown.length < 40) throw new Error('模型没有返回剧本')
   const result: PlayDraftResult = {
+    decisions: prepared?.answers,
     topic: playMarkdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || input.topic?.trim() || '短视频剧本',
     playMarkdown
   }
