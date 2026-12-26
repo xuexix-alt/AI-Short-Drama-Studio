@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WriterPanel from './WriterPanel.vue'
+import MoodyOutputControl from '@/components/settings/MoodyOutputControl.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { runAgentTurn, type AgentEvent, type AgentMessage } from '@/services/canvas/agent'
 import { runContinuousTurn } from '@/services/continuous/capture'
@@ -890,6 +891,7 @@ function visibleRows(rows: TraceRow[]) {
                     <option v-for="p in comfyVideos" :key="p.id" :value="p.id">{{ p.name }}</option>
                   </select>
                 </label>
+                <MoodyOutputControl v-if="settings.config.image.adapter?.moodyPreset" />
                 <p v-if="!comfyImages.length || !comfyVideos.length" class="pref-hint">可在「设置 → ComfyUI」导入工作流。</p>
               </div>
               <div v-else-if="prefTab !== 'knowledge'" class="pref-body">
@@ -927,7 +929,8 @@ function visibleRows(rows: TraceRow[]) {
                     </select>
                   </template>
                 </div>
-                <div class="pref-ratios">
+                <MoodyOutputControl v-if="prefTab === 'image' && settings.config.image.adapter?.moodyPreset" />
+                <div v-else class="pref-ratios">
                   <p class="pref-k">画面比例</p>
                   <div class="ratio-grid">
                     <button

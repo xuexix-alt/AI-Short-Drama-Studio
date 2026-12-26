@@ -3,6 +3,7 @@
  * 正文是我们自己写的现场手册，不是外站提示词。
  */
 
+import designRaw from './character-design.md?raw'
 import characterRaw from './character-consistency.md?raw'
 import pipelineRaw from './pipeline-batch.md?raw'
 import qaRaw from './qa-verify.md?raw'
@@ -82,6 +83,7 @@ export const ALL_SKILLS: Skill[] = [
   toSkill(screenwriterRaw),
   toSkill(pipelineRaw),
   toSkill(storyboardRaw),
+  toSkill(designRaw),
   toSkill(characterRaw),
   toSkill(storyboardPanelRaw),
   toSkill(shotImageRaw),

@@ -1,3 +1,4 @@
+import { sizeEditInputs, newSeed, type MoodyOutput } from './moodyOutput'
 /**
  * 自定义接入适配器：OpenAI 兼容 / 自定义 HTTP / ComfyUI（AutoDL 风格 + 原生 /prompt）
  * 配置写在 settings 的 adapter 字段，运行时按 type 分流。
@@ -19,6 +20,9 @@ import {
 } from './comfyInputMap'
 import { zealmanWorkflowById } from './zealman'
 import { providerVideoResolution } from './modelOptions'
+import { buildAuthHeader } from './authHeader'
+
+export { buildAuthHeader }
 
 function timeoutSignal(ms: number): AbortSignal {
   const c = new AbortController()
@@ -56,6 +60,7 @@ export interface AdapterConfig {
   authPrefix?: string
   /** ComfyUI 工作流 JSON 字符串（API Format） */
   workflowTemplate?: string
+  moodyPreset?: 'krea2' | 'qwen21-edit'
   /**
    * 工作流输入映射：哪个节点的哪个字段接提示词 / 参考图 / 参数。
    * 由助手读懂工作流后产出并随接入保存；生成时按它确定性注入。
@@ -168,33 +173,6 @@ export function resolveVideoAdapter(ep: EndpointLike): AdapterType {
   if (normalized.provider === 'custom' && /^https?:\/\//i.test(url)) return 'http-custom'
   // 默认仍走 AutoDL 风格工作流 API（兼容旧配置）
   return 'comfyui-workflow'
-}
-
-function withAuthSeparator(prefix: string): string {
-  const trimmed = prefix.trim()
-  if (!trimmed) return ''
-  if (/^bearer$/i.test(trimmed)) return 'Bearer '
-  if (/^(token|basic)$/i.test(trimmed)) return `${trimmed} `
-  return /\s$/.test(prefix) ? prefix : prefix
-}
-
-export function buildAuthHeader(
-  apiKey: string,
-  adapter?: AdapterConfig
-): Record<string, string> {
-  let token = (apiKey || '').trim().replace(/^\uFEFF/, '').replace(/^['"]+|['"]+$/g, '')
-  token = token.replace(/^bearer\s+/i, '').trim()
-  if (!token) return {}
-  const name = (adapter?.authHeader || 'Authorization').trim() || 'Authorization'
-  const prefix = withAuthSeparator(
-    adapter?.authPrefix === undefined || adapter?.authPrefix === null
-      ? name.toLowerCase() === 'authorization'
-        ? 'Bearer '
-        : ''
-      : String(adapter.authPrefix)
-  )
-  const prefixText = prefix && !token.toLowerCase().startsWith(prefix.trim().toLowerCase()) ? prefix : ''
-  return { [name]: `${prefixText}${token}` }
 }
 
 export function getByJsonPath(data: unknown, path?: string): unknown {
@@ -769,8 +747,35 @@ function fillWorkflowTemplate(template: string, vars: Record<string, string>): a
   return JSON.parse(raw)
 }
 
+// Minimal stored graph contains one real input. Clone its scale branch only for supplied images.
+function expandMoodyEdit(nodes: Record<string, any>, map: ComfyInputMap, count: number): ComfyInputMap {
+  if (count < 1 || count > 8) throw new Error('Moody Qwen 2.1 Edit 需要 1–8 张参考图，图1决定画幅。')
+  const images = map.bindings.filter(b => b.role === 'image')
+  const encode = nodes['25']
+  const scale = nodes['18']
+  if (images.length !== 1 || images[0].nodeId !== '20' || images[0].field !== 'image' ||
+      nodes['20']?.class_type !== 'LoadImage' || scale?.class_type !== 'ImageScaleToTotalPixels' ||
+      encode?.class_type !== 'TextEncodeQwenImage21' || encode.inputs['images.image_1']?.[0] !== '18' ||
+      scale.inputs.image?.[0] !== '20') {
+    throw new Error('Moody Qwen 编辑模板的参考图连线已改变，请检查输入映射。')
+  }
+  const bindings = [...map.bindings]
+  for (let i = 2; i <= count; i++) {
+    const loadId = String(100 + i)
+    const scaleId = String(200 + i)
+    const slot = 'images.image_' + i
+    if (nodes[loadId] || nodes[scaleId] || slot in encode.inputs) throw new Error('参考图节点冲突：' + slot)
+    nodes[loadId] = { class_type: 'LoadImage', inputs: { image: '' } }
+    nodes[scaleId] = { ...scale, inputs: { ...scale.inputs, image: [loadId, 0] } }
+    encode.inputs[slot] = [scaleId, 0]
+    bindings.push({ ...images[0], nodeId: loadId })
+  }
+  return { ...map, bindings }
+}
+
 /** 原生 ComfyUI：POST /prompt，轮询 /history/{id}，取 /view */
 export async function comfyPromptGenerate(opts: {
+  moodyOutput?: MoodyOutput
   baseUrl: string
   apiKey?: string
   prompt: string
@@ -880,6 +885,13 @@ export async function comfyPromptGenerate(opts: {
   const uploaded: Partial<Record<ComfyInputRole, string>> = {}
   const uploadedImages: Record<string, string> = {}
   const imageSources = [opts.imageDataUrl, ...(opts.referenceImageDataUrls || [])].filter(Boolean) as string[]
+  if (opts.kind === 'image' && adapter.moodyPreset === 'qwen21-edit') {
+    inputMap = expandMoodyEdit(payload.prompt, inputMap, imageSources.length)
+    if (opts.moodyOutput) sizeEditInputs(payload.prompt, opts.moodyOutput)
+  }
+  if (opts.kind === 'image' && adapter.moodyPreset === 'krea2' && imageSources.length) {
+    throw new Error('Krea2 Minimal 只支持文生图。请移除参考图或选择 Moody Qwen 2.1 Edit。')
+  }
   if (opts.kind === 'video') inputMap = fitComfyReferenceImages(payload, inputMap, imageSources.length)
   const imageBindings = inputMap.bindings.filter(b => b.role === 'image')
   if (opts.kind === 'video' && imageSources.length > imageBindings.length) {
@@ -933,6 +945,15 @@ export async function comfyPromptGenerate(opts: {
     ...(fps ? { fps } : {}),
     uploaded,
     uploadedImages
+  }
+  if (opts.kind === 'image' && adapter.moodyPreset) {
+    values.seed ??= opts.moodyOutput?.seed ?? newSeed()
+    if (adapter.moodyPreset === 'krea2') {
+      for (const field of ['width', 'height'] as const) {
+        const size = opts.moodyOutput?.[field] ?? values[field]
+        if (size) values[field] = Math.max(32, Math.round(size / 32) * 32)
+      }
+    }
   }
   const { writes, skipped } = applyComfyInputs(payload, inputMap, values)
   if (suppliedImageBindings.some(b => {
@@ -1293,6 +1314,7 @@ export function normalizeAdapterInput(raw: unknown): AdapterConfig | undefined {
   if (o.resultJsonPath != null) adapter.resultJsonPath = String(o.resultJsonPath)
   if (o.authHeader != null) adapter.authHeader = String(o.authHeader)
   if (o.authPrefix != null) adapter.authPrefix = String(o.authPrefix)
+  if (o.moodyPreset === 'krea2' || o.moodyPreset === 'qwen21-edit') adapter.moodyPreset = o.moodyPreset
   if (o.workflowTemplate != null) adapter.workflowTemplate = String(o.workflowTemplate)
   const map = sanitizeInputMap(o.inputMap)
   if (map) adapter.inputMap = map

@@ -44,6 +44,8 @@ import {
 import { blobToChatImageUrl, callLLM } from '@/services/ai/client'
 import { stripReasoningLeak } from '@/utils/jsonRepair'
 import { imageModelForProject, getVideoPromptStyle } from '@/services/ai/runtime'
+import { sheetRatio } from '@/services/ai/characterDesign'
+import { newSeed, outputFor } from '@/services/ai/moodyOutput'
 import { pickDocImageResolution } from '@/services/ai/modelOptions'
 import { importedDirectorPrefix } from '@/services/settings/directorSkill'
 import { collectShotRefIds, collectShotBoardRefIds, collectShotKeyframeRefIds, collectShotVideoEntries, packVideoRefEntries, boundSubjectIds, sceneAssetForShot, sceneForShot, subjectsForShot, sceneHasKeyProps } from '@/utils/consistency'
@@ -182,10 +184,23 @@ function findCanvasNode(match: (node: CanvasNode) => boolean) {
   return useProjectStore().current?.canvas?.nodes.find(match)
 }
 
-function docImageResolution(node?: CanvasNode | null) {
+function imageParameters(node?: CanvasNode | null) {
   const settings = useSettingsStore()
   const profile = settings.config.images.find((item) => item.id === settings.config.activeImageId)
-  return pickDocImageResolution(node?.data.imageResolution, profile?.options?.imageResolutions)
+  const project = useProjectStore()
+  const preset = profile?.adapter?.moodyPreset
+  if (!profile || !preset || !project.current) {
+    return { resolution: pickDocImageResolution(node?.data.imageResolution, profile?.options?.imageResolutions) }
+  }
+  const defaults = project.current.settings
+  const output = outputFor(preset, profile.id, defaults.moodyOutputs, node?.data.moodyOutputs)
+  const seed = output.seed ?? newSeed()
+  if (output.seed == null) {
+    const update = (old?: Record<string, number>) => ({ ...old, [profile.id]: seed })
+    project.setSettings({ moodyLastSeeds: update(defaults.moodyLastSeeds) })
+    if (node) project.patchCanvasNode(node.id, { moodyLastSeeds: update(node.data.moodyLastSeeds) })
+  }
+  return { moodyOutput: { ...output, seed } }
 }
 
 function videoProfileById(profileId?: string) {
@@ -336,7 +351,8 @@ export async function generateSubjectSheet(sub: Subject, onProgress?: (msg: stri
     ...(useProduct ? product.map(() => `角色「${latest.name}」参考照片，外貌必须一致`) : []),
     ...extras.labels
   ].slice(0, 10)
-  const prompt = subjectSendPrompt(latest, project.current)
+  const parameters = imageParameters(findCanvasNode(node => node.type === 'subject' && node.data.subjectId === latest.id))
+  const prompt = sheetRatio(subjectSendPrompt(latest, project.current), parameters.moodyOutput)
   if (prompt !== (latest.sheetPrompt || '')) {
     project.updateSubject(latest.id, { sheetPrompt: prompt })
   }
@@ -349,7 +365,7 @@ export async function generateSubjectSheet(sub: Subject, onProgress?: (msg: stri
       width: size.width,
       height: size.height,
       aspectRatio: '16:9',
-      resolution: docImageResolution(findCanvasNode((node) => node.type === 'subject' && node.data.subjectId === latest.id)),
+      ...parameters,
       referenceImages: refs.length ? refs : undefined,
       referenceLabels: labels.length ? labels : undefined,
       model: imageModelForProject(project.current.pipelineMode),
@@ -399,7 +415,7 @@ export async function generatePropSheet(prop: StoryProp, onProgress?: (msg: stri
       width: size.width,
       height: size.height,
       aspectRatio: '16:9',
-      resolution: docImageResolution(findCanvasNode((node) => node.type === 'prop' && node.data.propId === latest.id)),
+      ...imageParameters(findCanvasNode((node) => node.type === 'prop' && node.data.propId === latest.id)),
       referenceImages: extras.blobs.length ? extras.blobs : undefined,
       referenceLabels: extras.labels.length ? extras.labels : undefined,
       model: imageModelForProject(project.current.pipelineMode),
@@ -464,7 +480,7 @@ export async function generateScenePropSheet(
       width: size.width,
       height: size.height,
       aspectRatio: '16:9',
-      resolution: docImageResolution(
+      ...imageParameters(
         findCanvasNode((node) => node.type === 'sceneProps' && node.data.sceneId === latest.id)
       ),
       referenceImages: clippedRefs.length ? clippedRefs : undefined,
@@ -513,7 +529,7 @@ export async function generateScenePlate(scn: Scene, onProgress?: (msg: string) 
       width: size.width,
       height: size.height,
       aspectRatio: '16:9',
-      resolution: docImageResolution(findCanvasNode((node) => node.type === 'scene' && node.data.sceneId === latest.id)),
+      ...imageParameters(findCanvasNode((node) => node.type === 'scene' && node.data.sceneId === latest.id)),
       referenceImages: extras.blobs.length ? extras.blobs.slice(0, 10) : undefined,
       referenceLabels: extras.labels.length ? extras.labels.slice(0, 10) : undefined,
       model: imageModelForProject(project.current.pipelineMode),
@@ -576,7 +592,7 @@ export async function generateShotBoard(shot: Shot, onProgress?: (msg: string) =
       width: size.width,
       height: size.height,
       aspectRatio,
-      resolution: docImageResolution(findCanvasNode((node) => node.type === 'shotBoard' && node.data.shotId === shot.id)),
+      ...imageParameters(findCanvasNode((node) => node.type === 'shotBoard' && node.data.shotId === shot.id)),
       referenceImages: blobs.length ? blobs : undefined,
       referenceLabels: labels.length ? labels : undefined,
       model: imageModelForProject(project.current.pipelineMode),
@@ -657,7 +673,7 @@ export async function generateShotImage(shot: Shot, onProgress?: (msg: string) =
       width: size.width,
       height: size.height,
       aspectRatio,
-      resolution: docImageResolution(findCanvasNode((node) => node.type === 'shotImage' && node.data.shotId === shot.id)),
+      ...imageParameters(findCanvasNode((node) => node.type === 'shotImage' && node.data.shotId === shot.id)),
       referenceImages: blobs.length ? blobs : undefined,
       referenceLabels: labels.length ? labels : undefined,
       model: imageModelForProject(project.current.pipelineMode),
@@ -743,7 +759,7 @@ async function renderShotFrame(
         width: size.width,
         height: size.height,
         aspectRatio,
-        resolution: docImageResolution(findCanvasNode((node) => node.type === 'shotFrames' && node.data.shotId === shot.id)),
+        ...imageParameters(findCanvasNode((node) => node.type === 'shotFrames' && node.data.shotId === shot.id)),
         referenceImages: blobs.length ? blobs : undefined,
         referenceLabels: labels.length ? labels : undefined,
         model: imageModelForProject(project.current.pipelineMode),
@@ -2194,6 +2210,11 @@ function mergePropAssets(next: StoryProp[], prev: StoryProp[]): StoryProp[] {
 function mergeSubjectAssets(next: Subject[], prev: Subject[]): Subject[] {
   return mergeByName(next, prev, 'sub', (fresh, old) => ({
     ...fresh,
+    ...(old.characterDesign && old.kind === fresh.kind ? {
+      characterDesign: old.characterDesign,
+      description: old.description,
+      sheetPrompt: old.sheetPrompt
+    } : {}),
     // 模型这次没真给音色（拿到的是兜底句）时，保留用户之前手填的那条，别覆盖掉。
     voicePrompt:
       fresh.voicePrompt && fresh.voicePrompt !== FALLBACK_VOICE_PROMPT
@@ -2763,7 +2784,7 @@ export async function generateFreeformImage(
     width: size.width,
     height: size.height,
     aspectRatio,
-    resolution: docImageResolution(node),
+    ...imageParameters(node),
     referenceImages: blobs.length ? blobs : undefined,
     model: imageModelForProject(p.pipelineMode),
     signal

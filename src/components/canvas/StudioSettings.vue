@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore, useSettingsStore, uniqueProfileName } from '@/stores'
 import { TTS_VOICES } from '@/services/ai/tts'
 import EndpointForm from '@/components/settings/EndpointForm.vue'
 import AdapterFields from '@/components/settings/AdapterFields.vue'
 import ProfileLibrary from '@/components/settings/ProfileLibrary.vue'
+import FetchedModelList from '@/components/settings/FetchedModelList.vue'
 import type { AdapterConfig } from '@/services/ai/adapters'
+import { fetchLanguageModelList } from '@/services/ai/modelListClient'
 import { type VideoStillMode } from '@/types/canvas'
 import { syncH3ShotStillModes } from '@/services/canvas/videoModel'
 import { normalizeRouterBaseUrl } from '@/services/ai/openAiRouter'
@@ -34,6 +36,54 @@ const llmRouterKey = ref('')
 const llmRouterModel = ref('')
 const llmRouterStatus = ref('')
 const llmRouterFailed = ref(false)
+const routerModels = ref<string[]>([])
+const routerFetching = ref(false)
+const routerFetchMessage = ref('')
+const routerFetchFailed = ref(false)
+let routerFetchSeq = 0
+
+watch([llmRouterUrl, llmRouterKey], () => {
+  routerFetchSeq += 1
+  routerFetching.value = false
+  routerModels.value = []
+  routerFetchMessage.value = ''
+  routerFetchFailed.value = false
+})
+
+async function fetchRouterModels() {
+  if (routerFetching.value) return
+  if (!llmRouterUrl.value.trim()) {
+    routerFetchFailed.value = true
+    routerFetchMessage.value = '请先填写 Base URL'
+    return
+  }
+  const seq = ++routerFetchSeq
+  routerFetching.value = true
+  routerModels.value = []
+  routerFetchMessage.value = ''
+  routerFetchFailed.value = false
+  try {
+    const result = await fetchLanguageModelList({
+      baseUrl: llmRouterUrl.value,
+      apiKey: llmRouterKey.value.trim().replace(/^Bearer\s+/i, '').trim()
+    })
+    if (seq !== routerFetchSeq) return
+    routerModels.value = result.models
+    routerFetchMessage.value = `已拉取 ${result.models.length} 个模型，点选后会自动填入模型 ID。`
+  } catch (error) {
+    if (seq !== routerFetchSeq) return
+    routerFetchFailed.value = true
+    routerFetchMessage.value = error instanceof Error ? error.message : '拉取模型列表失败，请稍后再试。'
+  } finally {
+    if (seq === routerFetchSeq) routerFetching.value = false
+  }
+}
+
+function pickRouterModel(name: string) {
+  llmRouterModel.value = name
+  routerFetchFailed.value = false
+  routerFetchMessage.value = `已选择 ${name}，点「添加并设为当前」保存。`
+}
 
 function addLlmRouter() {
   llmRouterStatus.value = ''
@@ -51,6 +101,9 @@ function addLlmRouter() {
       settings.addLlm({ name: uniqueProfileName(settings.config.llms.map(p => p.name), new URL(baseUrl).host), baseUrl, apiKey, model, models: [model], provider: 'custom' })
     }
     llmRouterKey.value = ''
+    routerModels.value = []
+    routerFetchMessage.value = ''
+    routerFetchFailed.value = false
     llmRouterStatus.value = `已设为当前模型：${model}。请点右下角保存到本机。`
   } catch (error) {
     llmRouterFailed.value = true
@@ -183,9 +236,32 @@ function patchAdapter(
     <template v-if="module === 'llm'">
       <form class="llm-router" @submit.prevent="addLlmRouter">
         <h2>OpenAI 兼容网关</h2>
-        <p>填写服务商提供的接口地址、密钥和模型 ID，不会自动查询模型列表。</p>
+        <p>填写服务商提供的接口地址和密钥后，可以点「拉取模型列表」选择模型 ID，也可以手动填写。</p>
         <label>Base URL<input v-model.trim="llmRouterUrl" type="url" required placeholder="https://api.example.com/v1" /></label>
         <label>API Key<input v-model="llmRouterKey" type="password" required autocomplete="off" /></label>
+        <div class="router-fetch">
+          <button
+            type="button"
+            class="fetch-models"
+            :disabled="routerFetching || !llmRouterUrl.trim()"
+            @click="fetchRouterModels"
+          >
+            {{ routerFetching ? '正在拉取…' : '拉取模型列表' }}
+          </button>
+          <span
+            v-if="routerFetchMessage"
+            class="fetch-msg"
+            :class="{ error: routerFetchFailed }"
+            :role="routerFetchFailed ? 'alert' : 'status'"
+          >{{ routerFetchMessage }}</span>
+          <span v-else class="fetch-msg">从当前接口的 /models 获取可用模型。</span>
+        </div>
+        <FetchedModelList
+          v-if="routerModels.length"
+          :models="routerModels"
+          hint="点一下填入模型 ID"
+          @pick="pickRouterModel"
+        />
         <label>模型 ID<input v-model.trim="llmRouterModel" type="text" required placeholder="按服务商文档填写模型名" /></label>
         <button type="submit">添加并设为当前</button>
         <p v-if="llmRouterStatus" :role="llmRouterFailed ? 'alert' : 'status'" :class="{ 'router-error': llmRouterFailed }">{{ llmRouterStatus }}</p>
@@ -222,6 +298,8 @@ function patchAdapter(
         :model="settings.config.llm.model"
         :models="settings.config.llm.models"
         :provider="settings.config.llm.provider"
+        :adapter="settings.config.llm.adapter"
+        fetch-models
         @patch="settings.patchLlm($event)"
         @add-model="settings.addModel('llm', $event)"
         @remove-model="settings.removeModel('llm', $event)"
@@ -500,6 +578,37 @@ function patchAdapter(
 .llm-router input, .llm-router select { min-width: 0; padding: 8px 10px; color: inherit; background: var(--color-bg-2); border: 1px solid var(--color-border); border-radius: 8px; }
 .llm-router button { justify-self: start; padding: 8px 12px; border-radius: 8px; background: var(--color-accent); color: #0c0b14; }
 .llm-router .router-error { color: var(--color-error); }
+.llm-router .router-fetch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.llm-router .fetch-models {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-3);
+  color: var(--color-text-1);
+  cursor: pointer;
+}
+.llm-router .fetch-models:hover:not(:disabled) {
+  border-color: var(--color-border-strong, var(--color-accent));
+}
+.llm-router .fetch-models:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.llm-router .fetch-msg {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-4);
+  overflow-wrap: anywhere;
+}
+.llm-router .fetch-msg.error { color: var(--color-error); }
 .llm-advanced > summary { cursor: pointer; color: var(--color-text-2); }
 .llm-advanced[open] > summary { margin-bottom: 12px; }
 .mods {

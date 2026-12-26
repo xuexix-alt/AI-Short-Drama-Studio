@@ -651,7 +651,10 @@ export function rebuildCanvasGraph(project: Project, preservePositions = true): 
 
   const viewport = project.canvas?.viewport ?? emptyCanvas().viewport
   for (const node of nodes) {
-    const scale = prevAny.get(node.id)?.data.canvasScale
+    const previous = prevAny.get(node.id)?.data
+    if (previous?.moodyOutputs) node.data.moodyOutputs = previous.moodyOutputs
+    if (previous?.moodyLastSeeds) node.data.moodyLastSeeds = previous.moodyLastSeeds
+    const scale = previous?.canvasScale
     if (scale !== undefined) node.data.canvasScale = scale
   }
   return { nodes, edges, groups, viewport }

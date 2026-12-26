@@ -155,6 +155,8 @@ export interface CanvasNode {
     /** 这一镜的视频分辨率。万相可选 480P / 720P / 1080P，H3 v5 可选 768p / 1080p */
     videoResolution?: VideoResolution
     /** 文档列出的出图档位，节点上由用户选 1K / 2K / 4K */
+    moodyOutputs?: import('../services/ai/moodyOutput').OutputProfiles
+    moodyLastSeeds?: Record<string, number>
     imageResolution?: '1k' | '2k' | '4k'
     /** 文档有音频开关时，节点上的有声 / 无声 */
     generateAudio?: boolean

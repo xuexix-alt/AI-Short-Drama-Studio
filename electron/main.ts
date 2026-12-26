@@ -888,6 +888,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('desktop:llmFetch', async (_e, opts?: {
     url?: string
     authorization?: string
+    extraHeaders?: Record<string, string>
     body?: string
     timeoutMs?: number
   }) => {
@@ -924,6 +925,12 @@ app.whenReady().then(async () => {
       if (method === 'POST') headers['Content-Type'] = 'application/json'
       const token = String(opts?.authorization || '').trim()
       if (token) headers.Authorization = token
+      for (const [name, value] of Object.entries(opts?.extraHeaders || {})) {
+        if (!/^[a-z0-9-]+$/i.test(name) || /^(host|content-length|connection|cookie|origin|referer)$/i.test(name)) continue
+        const headerValue = String(value ?? '').replace(/[\r\n]+/g, ' ').trim()
+        if (!headerValue) continue
+        headers[name] = headerValue
+      }
       return await readLlmText(parsed, method, headers, method === 'POST' ? body : undefined, timeoutMs, controller.signal)
     } catch (err: any) {
       if (controller.signal.aborted || err?.code === 'ETIMEDOUT' || err?.name === 'AbortError') {

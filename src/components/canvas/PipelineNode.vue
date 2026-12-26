@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CharacterDesignPanel from './CharacterDesignPanel.vue'
+import MoodyOutputControl from '@/components/settings/MoodyOutputControl.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
@@ -1312,6 +1314,7 @@ const cropStyle = computed(() => ({
           @change="onVoiceRefChange"
         />
       </div>
+      <CharacterDesignPanel v-if="type === 'subject' && subject?.kind === 'person'" :key="subject.id" :subject="subject" :node-id="props.id" />
       <div v-if="isFrameNode && shot" class="fp-prompts">
         <p class="fp-tip">
           两张帧各用一段画面词：起始帧画开场那一瞬，结束帧画动作走完的末态。画的时候会带上本镜的人物和场景参考图。
@@ -1364,14 +1367,15 @@ const cropStyle = computed(() => ({
           @select-profile="(id) => applyShotVideoProfile(props.id, id)"
         />
         <span v-if="type === 'shotVideo' && videoStillHint" class="still-hint">{{ videoStillHint }}</span>
-        <span v-else>{{ metaLine }}</span>
+        <span v-else-if="!((isImageNode || isFrameNode || type === 'prop') && settings.config.image.adapter?.moodyPreset)">{{ metaLine }}</span>
+        <MoodyOutputControl v-if="(isImageNode || isFrameNode || type === 'prop') && settings.config.image.adapter?.moodyPreset" :node-id="props.id" />
         <AspectRatioSeg
-          v-if="type === 'shotBoard' || type === 'shotImage' || type === 'shotFrames'"
+          v-else-if="type === 'shotBoard' || type === 'shotImage' || type === 'shotFrames'"
           v-model="nodeAspectRatio"
           compact
         />
         <ImageResolutionSeg
-          v-if="(isImageNode || isFrameNode) && imageResolutionChoices.length"
+          v-if="(isImageNode || isFrameNode) && !settings.config.image.adapter?.moodyPreset && imageResolutionChoices.length"
           v-model="imageResolution"
           :choices="imageResolutionChoices"
         />

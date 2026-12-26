@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MoodyOutputControl from '@/components/settings/MoodyOutputControl.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useAssetsStore, useLibraryStore, useProjectStore, useSettingsStore, useToastStore } from '@/stores'
@@ -714,9 +715,10 @@ function removeSelf() {
             @select-profile="(id) => applyShotVideoProfile(props.id, id)"
           />
           <!-- 比例和模型同排：一眼看到「用什么模型、出什么画幅」 -->
-          <AspectRatioSeg v-if="!isVideo" v-model="aspectRatio" compact />
+          <MoodyOutputControl v-if="!isVideo && settings.config.image.adapter?.moodyPreset" :node-id="props.id" />
+        <AspectRatioSeg v-else-if="!isVideo" v-model="aspectRatio" compact />
           <ImageResolutionSeg
-            v-if="!isVideo && imageResolutionChoices.length"
+            v-if="!isVideo && !settings.config.image.adapter?.moodyPreset && imageResolutionChoices.length"
             v-model="imageResolution"
             :choices="imageResolutionChoices"
           />

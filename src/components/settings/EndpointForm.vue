@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ProviderPreset } from '@/services/ai/providers'
 import { applyProviderPreset, findProvider, matchProviderId } from '@/services/ai/providers'
+import type { AdapterConfig } from '@/services/ai/adapters'
+import { fetchLanguageModelList } from '@/services/ai/modelListClient'
+import FetchedModelList from '@/components/settings/FetchedModelList.vue'
 
 const props = defineProps<{
   title: string
@@ -12,6 +15,10 @@ const props = defineProps<{
   model: string
   models: string[]
   provider?: string
+  /** 语言模型接入可用的高级鉴权设置（authHeader / authPrefix） */
+  adapter?: AdapterConfig
+  /** 仅语言模型接入显示「拉取模型列表」 */
+  fetchModels?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,6 +37,12 @@ const emit = defineEmits<{
 
 const draft = ref('')
 const showKey = ref(false)
+const fetchingModels = ref(false)
+const fetchedModels = ref<string[]>([])
+const fetchMessage = ref('')
+const fetchFailed = ref(false)
+let fetchSeq = 0
+
 const providerId = computed({
   get() {
     if (props.provider && props.presets.some((p) => p.id === props.provider)) return props.provider
@@ -75,6 +88,52 @@ function onAdd() {
   if (!name) return
   emit('addModel', name)
   draft.value = ''
+}
+
+// 换了接口地址、Key 或鉴权方式后，旧的模型列表不再可信。
+watch(
+  () => [props.fetchModels, props.baseUrl, props.apiKey, props.adapter?.authHeader, props.adapter?.authPrefix],
+  () => {
+    fetchSeq += 1
+    fetchingModels.value = false
+    fetchedModels.value = []
+    fetchMessage.value = ''
+    fetchFailed.value = false
+  }
+)
+
+onBeforeUnmount(() => {
+  fetchSeq += 1
+})
+
+async function onFetchModels() {
+  if (!props.fetchModels || fetchingModels.value) return
+  if (!props.baseUrl.trim()) {
+    fetchFailed.value = true
+    fetchMessage.value = '请先填写 Base URL'
+    return
+  }
+  const seq = ++fetchSeq
+  fetchingModels.value = true
+  fetchedModels.value = []
+  fetchMessage.value = ''
+  fetchFailed.value = false
+  try {
+    const result = await fetchLanguageModelList({
+      baseUrl: props.baseUrl,
+      apiKey: props.apiKey,
+      adapter: props.adapter
+    })
+    if (seq !== fetchSeq) return
+    fetchedModels.value = result.models
+    fetchMessage.value = `已拉取 ${result.models.length} 个模型，点击下方模型即可加入并设为当前。`
+  } catch (err) {
+    if (seq !== fetchSeq) return
+    fetchFailed.value = true
+    fetchMessage.value = err instanceof Error ? err.message : '拉取模型列表失败，请稍后再试。'
+  } finally {
+    if (seq === fetchSeq) fetchingModels.value = false
+  }
 }
 </script>
 
@@ -146,6 +205,32 @@ function onAdd() {
         + {{ m }}
       </button>
     </div>
+
+    <template v-if="fetchModels">
+      <div class="fetch-block">
+        <button
+          type="button"
+          class="mini fetch-btn"
+          :disabled="fetchingModels || !baseUrl.trim()"
+          @click="onFetchModels"
+        >
+          {{ fetchingModels ? '正在拉取…' : '拉取模型列表' }}
+        </button>
+        <span
+          v-if="fetchMessage"
+          class="fetch-msg"
+          :class="{ error: fetchFailed }"
+          :role="fetchFailed ? 'alert' : 'status'"
+        >{{ fetchMessage }}</span>
+        <span v-else class="fetch-msg">从当前接口的 /models 获取可用模型。</span>
+      </div>
+      <FetchedModelList
+        v-if="fetchedModels.length"
+        :models="fetchedModels"
+        :added="models"
+        @pick="emit('addModel', $event)"
+      />
+    </template>
 
     <label>添加模型名</label>
     <div class="add-row">
@@ -289,5 +374,38 @@ select {
 }
 .mini:hover {
   color: var(--color-text-1);
+}
+.fetch-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.fetch-btn {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
+.fetch-btn:hover:not(:disabled) {
+  border-color: var(--color-border-strong, var(--color-accent));
+  color: var(--color-text-1);
+}
+.fetch-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.fetch-msg {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--color-text-4);
+  overflow-wrap: anywhere;
+}
+.fetch-msg.error {
+  color: var(--color-error, #f87171);
 }
 </style>

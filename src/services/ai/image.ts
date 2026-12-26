@@ -28,6 +28,7 @@ import type { VisualStyle, AspectRatio } from '@/types'
 import { abortableDelay, throwIfAborted } from './abort'
 
 export interface ImageGenInput {
+  moodyOutput?: import('./moodyOutput').MoodyOutput
   prompt: string
   style: VisualStyle
   width: number
@@ -63,7 +64,7 @@ function imageConfig(modelOverride?: string) {
   }
 }
 
-async function realCustomOrComfy(input: ImageGenInput): Promise<ImageGenOutput> {
+async function realCustomOrComfy(input: ImageGenInput, onProgress?: (msg: string) => void): Promise<ImageGenOutput> {
   const cfg = imageConfig(input.model)
   const adapterType = resolveImageAdapter(cfg)
   const prompt = withGptImageQuality(buildPrompt(input, Boolean(input.referenceImages?.length)), cfg.model)
@@ -100,6 +101,11 @@ async function realCustomOrComfy(input: ImageGenInput): Promise<ImageGenOutput> 
       apiKey: cfg.apiKey,
       prompt,
       imageDataUrl,
+      ...(cfg.adapter?.moodyPreset ? {
+        referenceImageDataUrls: await Promise.all((input.referenceImages || []).slice(1).map(blobToDataUri)),
+        width: input.width, height: input.height, moodyOutput: input.moodyOutput
+      } : {}),
+      onProgress,
       adapter: cfg.adapter,
       signal: input.signal,
       kind: 'image'
@@ -129,7 +135,7 @@ function withGptImageQuality(prompt: string, model: string): string {
 }
 
 /** 所有生图模型提交前都在提示词末尾加上画面控制，节点上保存的原文不改。 */
-function withPictureControl(prompt: string): string {
+export function withPictureControl(prompt: string): string {
   const base = String(prompt || '').trim()
   if (!base) return PICTURE_CONTROL_SUFFIX
   if (base.includes(PICTURE_CONTROL_SUFFIX)) return base
@@ -565,7 +571,7 @@ export async function generateImage(
     }
     if (adapterType === 'comfyui-prompt' || adapterType === 'comfyui-workflow') {
       onProgress?.('ComfyUI 出图...')
-      return await realCustomOrComfy(input)
+      return await realCustomOrComfy(input, onProgress)
     }
     if (isSeedreamModel(model)) {
       onProgress?.(

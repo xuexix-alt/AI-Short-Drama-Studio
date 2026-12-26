@@ -33,6 +33,7 @@
     "test:comfy": "node scripts/test-comfy-reference-slots.mjs",
     "test:continuous": "node scripts/test-continuous-capture.mjs",
     "test:nsfw": "node scripts/test-nsfw-prompt.mjs",
+    "test:models": "node scripts/test-model-list.mjs",
     "diagnose:storyboard": "node scripts/diagnose-storyboard-llm.mjs"
   },
   "build": {

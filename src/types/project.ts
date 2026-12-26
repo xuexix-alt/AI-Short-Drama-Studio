@@ -325,6 +325,8 @@ export interface CaptionStyle {
 
 /** 项目设置 */
 export interface ProjectSettings {
+  moodyOutputs?: import('../services/ai/moodyOutput').OutputProfiles
+  moodyLastSeeds?: Record<string, number>
   aspectRatio: AspectRatio
   width: number
   height: number
@@ -426,6 +428,7 @@ export interface TextOverlay {
 
 /** 整片锁定的主体（人物 / 动物 / 关键物体），先出多角度人设图再配分镜 */
 export interface Subject {
+  characterDesign?: { plan: import('../services/ai/characterDesign').Design; direction: string; original: string }
   id: ID
   name: string
   kind: 'person' | 'animal' | 'other'

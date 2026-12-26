@@ -126,4 +126,61 @@ await test('连续拍保存任务ID；恢复时只查询，不上传或重复提
   const resumed=await generate(fixture(),1,{resumeTaskId:saved,onTaskSubmitted:()=>{throw Error('must not resubmit')}})
   assert.ifError(resumed.error);assert.equal(resumed.uploads.length,0);assert.equal(resumed.submissions.length,0)
 })
+import { moodyProfiles } from './moody-profiles.mjs'
+function runMoody(profile, count, extra = {}) {
+  const { adapter } = profile
+  return generate({payload:JSON.parse(adapter.workflowTemplate)},count,
+    {adapter,kind:'image',width:720,height:1280,seed:42,...extra})
+}
+for (const profile of moodyProfiles.slice(0,2)) await test(profile.name+' 尺寸、种子与输入校验',async()=>{
+  const r=await runMoody(profile,0)
+  assert.ifError(r.error)
+  const g=r.submissions[0].prompt
+  assert.equal(g[627].inputs.text,'本次提示词')
+  assert.deepEqual(g[698].inputs,{width:736,height:1280,batch_size:1})
+  assert.equal(g[599].inputs.noise_seed,42)
+  const bad=await runMoody(profile,1)
+  assert.match(bad.error.message,/文生图/)
+  assert.equal(bad.uploads.length,0)
+})
+for (const count of [1,2,8]) await test('Qwen Edit 按顺序接入 '+count+' 张图片',async()=>{
+  const r=await runMoody(moodyProfiles[2],count)
+  assert.ifError(r.error)
+  const g=r.submissions[0].prompt
+  assert.equal(g[25].inputs.prompt,'本次提示词')
+  assert.equal(Object.values(g).filter(n=>n.class_type==='LoadImage').length,count)
+  for (let i=1;i<=count;i++) {
+    const scale=g[g[25].inputs['images.image_'+i][0]]
+    assert.equal(g[scale.inputs.image[0]].inputs.image,'inputs/uploaded-'+i+'.png')
+    assert.ok(r.uploads[i-1].includes('test-image-'+i))
+  }
+})
+for (const count of [0,9]) await test('Qwen Edit 拦截 '+count+' 张输入', async()=>{
+  const r=await runMoody(moodyProfiles[2],count)
+  assert.match(r.error.message,/1–8/)
+  assert.equal(r.uploads.length+r.submissions.length,0)
+})
+const fixed = { ratio: '16:9', width: 1920, height: 1088, mp: 2, seed: 0 }
+for (const profile of moodyProfiles.slice(0,2)) await test(profile.name+' locked zero', async()=>{
+  const r = await runMoody(profile, 0, {seed:undefined, moodyOutput:fixed})
+  assert.ifError(r.error)
+  const g = r.submissions[0].prompt
+  assert.deepEqual(g[698].inputs,{width:1920,height:1088,batch_size:1})
+  assert.equal(g[599].inputs.noise_seed,0)
+})
+for (const ratio of ['source','16:9']) await test('Qwen '+ratio, async()=>{
+  const r = await runMoody(moodyProfiles[2], 2, {seed:undefined, moodyOutput:{...fixed,ratio,mp:1.5}})
+  assert.ifError(r.error)
+  const g = r.submissions[0].prompt
+  const branch = i => g[g[25].inputs['images.image_'+i][0]]
+  assert.equal(g[27].inputs.seed,0)
+  assert.equal(branch(2).inputs.megapixels,1.5)
+  if (ratio === 'source') assert.equal(branch(1).inputs.megapixels,1.5)
+  else {
+    assert.equal(branch(1).class_type,'ImageScale')
+    assert.equal(branch(1).inputs.crop,'center')
+    assert.equal(branch(1).inputs.width,1920)
+    assert.equal(branch(1).inputs.height,1088)
+  }
+})
 console.log(`${tests} ComfyUI reference-slot regressions passed (offline; no network or generation charges).`)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MoodyOutputControl from '@/components/settings/MoodyOutputControl.vue'
 import { computed, ref, watch } from 'vue'
 import { useProjectStore, useAssetsStore, useToastStore, useSettingsStore } from '@/stores'
 import { llmChoiceKey, llmModelGroups, parseLlmChoiceKey } from '@/stores/settings'
@@ -786,7 +787,8 @@ async function optimizeVideoPrompt() {
       </p>
       <p v-else-if="gateBlocked" class="hint">{{ PLAY_GATE_MSG }}</p>
 
-      <AspectRatioSeg v-if="showAspect" v-model="nodeAspectRatio" />
+      <MoodyOutputControl v-if="(canPickAsset || node.type === 'prop') && settings.config.image.adapter?.moodyPreset" :node-id="node.id" />
+        <AspectRatioSeg v-else-if="showAspect" v-model="nodeAspectRatio" />
 
       <div v-if="preview && (node.type === 'shotVideo' || node.type === 'final')" class="prev prev-video">
         <div class="prev-frame" :style="{ aspectRatio: previewAspect }">
@@ -1194,7 +1196,7 @@ async function optimizeVideoPrompt() {
       <div v-if="isImageNode || isVideoNode" class="insp-params">
         <ImageModelSelect v-if="isImageNode" />
         <ImageResolutionSeg
-          v-if="isImageNode && imageResolutionChoices.length"
+          v-if="isImageNode && !settings.config.image.adapter?.moodyPreset && imageResolutionChoices.length"
           v-model="imageResolution"
           :choices="imageResolutionChoices"
         />

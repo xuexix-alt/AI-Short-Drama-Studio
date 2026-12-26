@@ -64,7 +64,7 @@ export function getImageConfig() {
   const s = pick()?.image
   return {
     baseUrl: (s?.baseUrl || d.baseUrl).replace(/\/+$/, ''),
-    apiKey: s?.apiKey || d.apiKey,
+    apiKey: s?.adapter?.type === 'comfyui-prompt' ? s.apiKey || '' : s?.apiKey || d.apiKey,
     model: s?.model || d.model,
     adapter: s?.adapter,
     provider: s?.provider,

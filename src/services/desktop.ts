@@ -40,6 +40,8 @@ export type DesktopAPI = {
   llmFetch: (opts: {
     url: string
     authorization?: string
+    /** 额外鉴权头（如 X-API-Key）；主进程会过滤不安全的头名。 */
+    extraHeaders?: Record<string, string>
     body?: string
     timeoutMs?: number
   }) => Promise<{ status: number; ok: boolean; text: string }>
